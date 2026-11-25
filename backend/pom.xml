@@ -18,7 +18,13 @@
     <description>校园订餐系统后端服务</description>
 
     <properties>
-        <java.version>27</java.version>
+        <!--
+          目标字节码版本取 21（LTS）而不是本机 JDK 的 27：
+          云服务器上 openjdk-21-jre-headless 是 apt 直接可装的，
+          而 JDK 27 需要手工下载解压。代码本身没有用到 21 之后的特性，
+          用 21 编译出来的 jar 在 JDK 21/25/27 上都能跑。
+        -->
+        <java.version>21</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <lombok.version>1.18.48</lombok.version>
