@@ -1,0 +1,59 @@
+### 构建产物 ###
+target/
+dist/
+build/
+out/
+miniapp/.cdp-profile/
+
+
+### 依赖安装目录 ###
+node_modules/
+.pnpm-store/
+
+### 环境变量（含密钥，禁止提交）###
+.env
+.env.local
+.env.*.local
+backend/.env
+frontend/.env
+frontend/.env.local
+
+### IntelliJ IDEA ###
+.idea/modules.xml
+.idea/jarRepositories.xml
+.idea/compiler.xml
+.idea/libraries/
+.idea/workspace.xml
+.idea/httpRequests/
+*.iws
+*.iml
+*.ipr
+
+### Eclipse / NetBeans / VS Code ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+/nbproject/private/
+/nbbuild/
+/nbdist/
+/.nb-gradle/
+.vscode/
+
+### 日志与临时文件 ###
+*.log
+logs/
+*.tmp
+.kotlin
+
+### 用户上传的图片（本地存储，不入库）###
+uploads/
+backend/uploads/
+
+### 操作系统 ###
+.DS_Store
+Thumbs.db
+desktop.ini
