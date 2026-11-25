@@ -5,6 +5,7 @@ build/
 out/
 miniapp/.cdp-profile/
 
+deploy/RELEASE.md
 
 ### 依赖安装目录 ###
 node_modules/
