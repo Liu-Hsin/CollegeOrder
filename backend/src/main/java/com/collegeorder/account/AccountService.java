@@ -4,6 +4,7 @@ import com.collegeorder.account.dto.AccountView;
 import com.collegeorder.account.dto.ChangePasswordRequest;
 import com.collegeorder.account.dto.TeacherApplicationRequest;
 import com.collegeorder.account.dto.UpdateProfileRequest;
+import com.collegeorder.auth.AuthService;
 import com.collegeorder.common.BizException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +22,7 @@ public class AccountService {
 
     private final AccountRepository accountRepository;
     private final PasswordEncoder passwordEncoder;
+    private final AuthService authService;
 
     @Transactional(readOnly = true)
     public AccountView getProfile(Long accountId) {
@@ -71,6 +73,13 @@ public class AccountService {
         }
         account.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         accountRepository.save(account);
+
+        // 改密码的语义就是「把别人踢下线」，只换哈希是不够的：
+        // 刷新令牌默认 7 天，不吊销的话泄露出去的那份仍然能持续续期，
+        // 用户改完密码却毫无安全感。这里一次性吊销该账号的全部会话，
+        // 前端收到成功响应后应清空本地会话并要求重新登录。
+        authService.logoutAll(accountId);
+        log.info("密码已修改，该账号全部刷新令牌已吊销 accountId={}", accountId);
     }
 
     private Account requireAccount(Long accountId) {

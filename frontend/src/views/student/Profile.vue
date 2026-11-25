@@ -1,11 +1,13 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { userApi } from '../../api'
 import { useAuthStore } from '../../stores/auth'
 import { ROLE_LABELS, TEACHER_STATUS_LABELS, TEACHER_STATUS_TAG_TYPES } from '../../utils/roles'
 
 const auth = useAuthStore()
+const router = useRouter()
 const profileRef = ref(null)
 const passwordRef = ref(null)
 const savingProfile = ref(false)
@@ -137,8 +139,11 @@ async function savePassword() {
       oldPassword: passwordForm.oldPassword,
       newPassword: passwordForm.newPassword
     })
-    ElMessage.success('密码已修改')
-    passwordRef.value?.resetFields()
+    // 服务端改完密码会吊销该账号全部刷新令牌，本地会话必须同步清掉：
+    // 否则界面仍显示已登录，等到下次刷新令牌时才会被踢，体验上像是"莫名掉线"。
+    ElMessage.success('密码已修改，请用新密码重新登录')
+    auth.clearSession()
+    router.replace('/login')
   } catch (error) {
     ElMessage.error(error.message)
   } finally {
