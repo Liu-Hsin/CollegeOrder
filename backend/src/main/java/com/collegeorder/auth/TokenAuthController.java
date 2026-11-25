@@ -4,6 +4,7 @@ import com.collegeorder.auth.dto.LoginRequest;
 import com.collegeorder.auth.dto.RefreshTokenRequest;
 import com.collegeorder.auth.dto.RegisterRequest;
 import com.collegeorder.auth.dto.TokenPairResponse;
+import com.collegeorder.auth.dto.WxLoginRequest;
 import com.collegeorder.common.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class TokenAuthController {
 
     private final AuthService authService;
+    private final WxAuthService wxAuthService;
 
     @PostMapping("/register")
     public ApiResponse<TokenPairResponse> register(@Valid @RequestBody RegisterRequest request) {
@@ -36,6 +38,17 @@ public class TokenAuthController {
     @PostMapping("/login")
     public ApiResponse<TokenPairResponse> login(@Valid @RequestBody LoginRequest request) {
         IssuedTokens tokens = authService.login(request);
+        return ApiResponse.ok(TokenPairResponse.of(tokens.response(), tokens.refreshToken()));
+    }
+
+    /**
+     * 微信静默登录：小程序 wx.login 拿到 code 后调用，用户无需输入任何信息。
+     *
+     * <p>openid 已存在则直接签发令牌；不存在则自动建一个学生账号后再签发。
+     */
+    @PostMapping("/wx-login")
+    public ApiResponse<TokenPairResponse> wxLogin(@Valid @RequestBody WxLoginRequest request) {
+        IssuedTokens tokens = wxAuthService.login(request);
         return ApiResponse.ok(TokenPairResponse.of(tokens.response(), tokens.refreshToken()));
     }
 

@@ -57,6 +57,11 @@ app:
   stock:
     # 库存 <= 该值时进入预警
     low-threshold: ${STOCK_LOW_THRESHOLD:5}
+  wx:
+    # 微信小程序静默登录。app-secret 只能放环境变量，切勿写进仓库。
+    # 留空时 /api/auth/token/wx-login 明确报错，前端降级到账号密码登录。
+    app-id: ${WX_APP_ID:}
+    app-secret: ${WX_APP_SECRET:}
   seed:
     enabled: ${SEED_ENABLED:false}
 

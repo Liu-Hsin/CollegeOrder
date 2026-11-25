@@ -10,6 +10,9 @@ public interface AccountRepository extends JpaRepository<Account, Long>, JpaSpec
 
     Optional<Account> findByUsername(String username);
 
+    /** 微信静默登录：按 openid 找回账号 */
+    Optional<Account> findByOpenid(String openid);
+
     boolean existsByUsername(String username);
 
     /** 按教师认证状态分页查询（管理端审核列表） */

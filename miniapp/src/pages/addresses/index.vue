@@ -2,6 +2,7 @@
 import { reactive, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { userApi } from '../../api'
+import { confirmAction } from '../../utils/dialog'
 import { requireSession } from '../../utils/session'
 
 const addresses = ref([])
@@ -91,23 +92,21 @@ async function save() {
   }
 }
 
-function remove(address) {
-  uni.showModal({
+async function remove(address) {
+  const ok = await confirmAction({
     title: '删除地址',
     content: `确定删除「${address.fullAddress}」吗？`,
     confirmText: '删除',
-    cancelText: '取消',
-    success: async (res) => {
-      if (!res.confirm) return
-      try {
-        await userApi.deleteAddress(address.id)
-        toast('已删除')
-        await load()
-      } catch (error) {
-        toast(error.message)
-      }
-    }
+    cancelText: '取消'
   })
+  if (!ok) return
+  try {
+    await userApi.deleteAddress(address.id)
+    toast('已删除')
+    await load()
+  } catch (error) {
+    toast(error.message)
+  }
 }
 
 async function setDefault(address) {

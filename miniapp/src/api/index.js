@@ -18,6 +18,11 @@ function withAssets(entity) {
 export const authApi = {
   register: (payload) => http.post('/api/auth/token/register', payload, { skipAuth: true }),
   login: (payload) => http.post('/api/auth/token/login', payload, { skipAuth: true }),
+  /**
+   * 微信静默登录：把 wx.login 拿到的 code 交给后端换 openid。
+   * 后端未配置 AppID/AppSecret 时会明确报错，调用方据此降级到账号密码登录。
+   */
+  wxLogin: (code) => http.post('/api/auth/token/wx-login', { code }, { skipAuth: true }),
   refresh: (refreshToken) =>
     http.post('/api/auth/token/refresh', { refreshToken }, { skipAuth: true }),
   logout: () => {
