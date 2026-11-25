@@ -1,0 +1,52 @@
+# CollegeOrder 后端 systemd 服务
+#
+# 部署位置：/etc/systemd/system/collegeorder.service
+# 启用：systemctl daemon-reload && systemctl enable --now collegeorder
+
+[Unit]
+Description=CollegeOrder Backend (Spring Boot)
+Documentation=https://github.com/
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+
+# 不要用 root 跑业务进程。这个用户由部署脚本创建，且是 uploads 目录的属主。
+User=collegeorder
+Group=collegeorder
+
+WorkingDirectory=/opt/collegeorder
+
+# 所有配置从这里读，不要把密码写进本文件（本文件通常随仓库提交）
+EnvironmentFile=/etc/collegeorder/collegeorder.env
+
+# 堆大小按 2C4G 给；机器更小就往下调 Xmx。Spring Boot 4 + JPA 空载约 200MB。
+ExecStart=/usr/bin/java \
+    -Xms256m -Xmx512m \
+    -XX:+UseG1GC \
+    -XX:+HeapDumpOnOutOfMemoryError \
+    -XX:HeapDumpPath=/var/lib/collegeorder/heapdump.hprof \
+    -jar /opt/collegeorder/college-order-backend-1.0.0.jar
+
+# JVM 收到 SIGTERM 后 Spring 会走 graceful shutdown（application.yml 已开），
+# 退出码是 143，systemd 默认会当成失败，这里声明为正常退出。
+SuccessExitStatus=143
+
+Restart=on-failure
+RestartSec=10s
+
+# 日志走 journald：journalctl -u collegeorder -f
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=collegeorder
+
+# 基础加固：业务只需要写上传目录和日志
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/lib/collegeorder
+
+[Install]
+WantedBy=multi-user.target
