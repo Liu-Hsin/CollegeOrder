@@ -1,0 +1,27 @@
+# 统一换行符：仓库内一律存 LF，避免 Windows 检出后 .sh 带 CRLF 在 Linux/CI 上无法执行
+* text=auto eol=lf
+
+# 脚本按目标平台强制
+*.sh        text eol=lf
+*.bash      text eol=lf
+*.cmd       text eol=crlf
+*.bat       text eol=crlf
+*.ps1       text eol=crlf
+
+# 二进制文件不做换行符转换
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.gif       binary
+*.ico       binary
+*.webp      binary
+*.woff      binary
+*.woff2     binary
+*.ttf       binary
+*.jar       binary
+*.class     binary
+*.zip       binary
+*.gz        binary
+
+# 锁文件不参与 diff 统计，也不要在 review 里产生噪音
+package-lock.json  -diff linguist-generated
