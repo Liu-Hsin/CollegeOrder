@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * 全局异常处理器：把各类异常统一翻译为 ApiResponse，客户端永远看不到堆栈。
@@ -86,8 +87,19 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error(ErrorCode.CONFLICT, "数据已被其他人修改，请刷新后重试"));
     }
 
-    @ExceptionHandler(NoHandlerFoundException.class)
-    public ResponseEntity<ApiResponse<Void>> handleNoHandler(NoHandlerFoundException ex) {
+    /**
+     * 路径不存在。
+     *
+     * <p>两种异常都要接住：{@link NoHandlerFoundException} 只在开启
+     * {@code throw-exception-if-no-handler-found} 时抛出；Spring 6.1 之后，找不到处理器的请求
+     * 会落到静态资源处理器，抛的是 {@link NoResourceFoundException}。只接前一个的话，
+     * 任何拼错的 /api/** 路径都会掉进下面的兜底分支变成 500，还会刷一条完整堆栈。
+     *
+     * <p>公网部署下扫描器会持续探测不存在的路径，这里刻意只记 debug，不写 warn/error。
+     */
+    @ExceptionHandler({NoHandlerFoundException.class, NoResourceFoundException.class})
+    public ResponseEntity<ApiResponse<Void>> handleNoHandler(Exception ex) {
+        log.debug("路径不存在: {}", ex.getMessage());
         return ResponseEntity.status(ErrorCode.NOT_FOUND.getHttpStatus())
                 .body(ApiResponse.error(ErrorCode.NOT_FOUND, "接口不存在"));
     }
