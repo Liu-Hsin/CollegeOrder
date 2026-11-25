@@ -151,7 +151,13 @@ public class AuthService {
         refreshTokenRepository.revokeAllOfAccount(accountId, LocalDateTime.now());
     }
 
-    private IssuedTokens issueTokens(Account account) {
+    /**
+     * 签发访问令牌 + 刷新令牌。
+     *
+     * <p>包级可见：{@link WxAuthService} 静默登录后复用同一套签发逻辑，
+     * 保证微信登录与密码登录拿到的令牌结构完全一致。
+     */
+    IssuedTokens issueTokens(Account account) {
         String accessToken = jwtService.issueAccessToken(account);
         String rawRefreshToken = jwtService.generateRefreshToken();
 

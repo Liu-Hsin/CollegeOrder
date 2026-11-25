@@ -39,6 +39,30 @@ public class AppProperties {
     @Valid
     private Stock stock = new Stock();
 
+    @Valid
+    private Wx wx = new Wx();
+
+    /**
+     * 微信小程序登录配置。
+     *
+     * <p>AppSecret 只从环境变量读取，不写进配置文件、不下发前端、不进日志。
+     * 留空时 {@code /api/auth/token/wx-login} 会明确报「未配置」，
+     * 前端据此降级到账号密码登录，而不是拿到一个假会话。
+     */
+    @Getter
+    @Setter
+    public static class Wx {
+
+        private String appId = "";
+
+        private String appSecret = "";
+
+        public boolean isConfigured() {
+            return appId != null && !appId.isBlank()
+                    && appSecret != null && !appSecret.isBlank();
+        }
+    }
+
     @Getter
     @Setter
     public static class Upload {

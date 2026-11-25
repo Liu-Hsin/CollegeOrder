@@ -33,6 +33,15 @@ public class Account {
     @Column(name = "password_hash", nullable = false, length = 100)
     private String passwordHash;
 
+    /**
+     * 微信小程序 openid，静默登录的账号标识。
+     *
+     * <p>密码账号为 null；微信自动建的账号此列有值，且 passwordHash 存的是一个
+     * 随机串的 BCrypt 摘要，任何密码都匹配不上，只能通过微信登录进入。
+     */
+    @Column(length = 64)
+    private String openid;
+
     @Column(nullable = false, length = 50)
     private String nickname;
 
