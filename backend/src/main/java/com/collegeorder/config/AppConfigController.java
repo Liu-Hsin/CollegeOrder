@@ -1,6 +1,7 @@
 package com.collegeorder.config;
 
 import com.collegeorder.common.ApiResponse;
+import com.collegeorder.settings.AppSettingService;
 import java.math.BigDecimal;
 import java.time.Duration;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +26,8 @@ public class AppConfigController {
 
     private final AppProperties properties;
 
+    private final AppSettingService appSettingService;
+
     @GetMapping
     public ApiResponse<AppConfigView> current() {
         AppProperties.OrderPolicy policy = properties.getOrderPolicy();
@@ -34,7 +37,8 @@ public class AppConfigController {
                 properties.getStock().getLowThreshold(),
                 policy.getPickupMinMinutes(),
                 policy.getPickupMaxMinutes(),
-                payTimeout == null ? 0L : payTimeout.toMinutes()));
+                payTimeout == null ? 0L : payTimeout.toMinutes(),
+                appSettingService.isRegistrationEnabled()));
     }
 
     /**
@@ -43,12 +47,14 @@ public class AppConfigController {
      * @param pickupMinMinutes    预约取餐的最短提前量（分钟）
      * @param pickupMaxMinutes    预约取餐的最长提前量（分钟）
      * @param payTimeoutMinutes   未支付订单保留时长（分钟），0 表示不自动取消
+     * @param registrationEnabled 是否开放自助注册，关闭时注册页应直接给出提示
      */
     public record AppConfigView(
             BigDecimal teacherDiscountRate,
             int lowStockThreshold,
             int pickupMinMinutes,
             int pickupMaxMinutes,
-            long payTimeoutMinutes) {
+            long payTimeoutMinutes,
+            boolean registrationEnabled) {
     }
 }

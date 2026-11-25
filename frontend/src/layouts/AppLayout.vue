@@ -14,7 +14,8 @@ import {
   Shop,
   UserFilled,
   ShoppingCart,
-  SwitchButton
+  SwitchButton,
+  Tools
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
 import { useCartStore } from '../stores/cart'
@@ -38,7 +39,8 @@ const menus = computed(() => {
     return [
       { index: '/admin/restaurants', label: '餐厅管理', short: '餐厅', icon: OfficeBuilding },
       { index: '/admin/shops', label: '店铺审核', short: '店铺', icon: Shop },
-      { index: '/admin/accounts', label: '账号管理', short: '账号', icon: UserFilled }
+      { index: '/admin/accounts', label: '账号管理', short: '账号', icon: UserFilled },
+      { index: '/admin/settings', label: '系统管理', short: '系统', icon: Tools }
     ]
   }
   return [

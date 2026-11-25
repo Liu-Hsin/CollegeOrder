@@ -25,9 +25,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class LoginAttemptGuard {
 
-    private static final int MAX_ATTEMPTS = 5;
+    /** 连续失败多少次后锁定。公开出来是为了让管理端界面能如实展示当前策略。 */
+    public static final int MAX_ATTEMPTS = 5;
 
-    private static final Duration LOCK_DURATION = Duration.ofMinutes(10);
+    /** 锁定时长。 */
+    public static final Duration LOCK_DURATION = Duration.ofMinutes(10);
 
     /** 计数窗口：超过这个时长没再失败，之前的次数就作废重来。 */
     private static final Duration ATTEMPT_WINDOW = Duration.ofMinutes(10);

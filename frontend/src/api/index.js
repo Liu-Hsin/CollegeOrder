@@ -93,7 +93,11 @@ export const adminApi = {
       params: { status: status || undefined, page, size }
     }),
   reviewTeacher: (id, approved, note) =>
-    http.post(`/admin/accounts/${id}/teacher-review`, { approved, note })
+    http.post(`/admin/accounts/${id}/teacher-review`, { approved, note }),
+
+  /** 系统管理：运行时开关（注册开放、登录限流） */
+  settings: () => http.get('/admin/settings'),
+  updateSettings: (payload) => http.put('/admin/settings', payload)
 }
 
 export const uploadApi = {
