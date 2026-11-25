@@ -14,6 +14,7 @@ import com.collegeorder.common.ErrorCode;
 import com.collegeorder.config.AppProperties;
 import com.collegeorder.security.JwtService;
 import com.collegeorder.security.LoginAttemptGuard;
+import com.collegeorder.settings.AppSettingService;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,9 +37,14 @@ public class AuthService {
     private final JwtService jwtService;
     private final AppProperties properties;
     private final LoginAttemptGuard loginAttemptGuard;
+    private final AppSettingService appSettingService;
 
     @Transactional
     public IssuedTokens register(RegisterRequest request) {
+        // 开关由管理员在「系统管理」页面控制，关掉后自助注册整体不可用。
+        if (!appSettingService.isRegistrationEnabled()) {
+            throw BizException.forbidden("注册已关闭，请联系管理员开通账号");
+        }
         AccountRole role = parseSelfRegisterRole(request.role());
         if (accountRepository.existsByUsername(request.username())) {
             throw BizException.conflict("用户名已被占用");
@@ -70,23 +76,33 @@ public class AuthService {
     @Transactional
     public IssuedTokens login(LoginRequest request) {
         String username = request.username() == null ? "" : request.username().trim();
+        // 开关在管理端「系统管理」里可关，关掉后不再计数、也不再锁定。
+        boolean guardEnabled = appSettingService.isLoginGuardEnabled();
         // 先看是否已被锁定：已锁定的请求不必再走一次 BCrypt，直接 429。
-        loginAttemptGuard.checkAllowed(username);
+        if (guardEnabled) {
+            loginAttemptGuard.checkAllowed(username);
+        }
 
         Account account = accountRepository.findByUsername(request.username())
                 .orElseThrow(() -> {
                     // 用户名不存在也计入失败次数，否则「不存在」与「密码错」的
                     // 响应差异会变成账号枚举接口。
-                    loginAttemptGuard.recordFailure(username);
+                    if (guardEnabled) {
+                        loginAttemptGuard.recordFailure(username);
+                    }
                     return new BadCredentialsException("用户名或密码错误");
                 });
 
         if (!passwordEncoder.matches(request.password(), account.getPasswordHash())) {
-            loginAttemptGuard.recordFailure(username);
+            if (guardEnabled) {
+                loginAttemptGuard.recordFailure(username);
+            }
             throw new BadCredentialsException("用户名或密码错误");
         }
         // 密码对了就清零：避免用户偶尔手滑几次后，下一次正常登录仍被历史计数拖累。
-        loginAttemptGuard.recordSuccess(username);
+        if (guardEnabled) {
+            loginAttemptGuard.recordSuccess(username);
+        }
 
         if (account.getStatus() == AccountStatus.DISABLED) {
             throw new BizException(ErrorCode.FORBIDDEN, "账号已被禁用，请联系管理员");

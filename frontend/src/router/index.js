@@ -104,6 +104,12 @@ const routes = [
         name: 'admin-accounts',
         component: () => import('../views/admin/Accounts.vue'),
         meta: { roles: ['ADMIN'], title: '账号管理' }
+      },
+      {
+        path: 'admin/settings',
+        name: 'admin-settings',
+        component: () => import('../views/admin/Settings.vue'),
+        meta: { roles: ['ADMIN'], title: '系统管理' }
       }
     ]
   },
