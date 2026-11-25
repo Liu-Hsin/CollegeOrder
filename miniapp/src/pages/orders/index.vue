@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import { orderApi } from '../../api'
 import { statusColor, statusMeta } from '../../utils/orderStatus'
+import { confirmAction } from '../../utils/dialog'
 import { requireSession } from '../../utils/session'
 
 const orders = ref([])
@@ -63,26 +64,24 @@ function canCancel(order) {
   return ['PENDING_PAYMENT', 'PAID'].includes(order.status)
 }
 
-function cancel(order) {
+async function cancel(order) {
   const paid = order.status === 'PAID'
-  uni.showModal({
+  const ok = await confirmAction({
     title: paid ? '取消并退款' : '取消订单',
     content: paid
       ? '订单已支付、商家还未接单，取消后款项将原路退回。确定取消吗？'
       : '确定要取消这笔订单吗？库存会自动回补。',
-    confirmText: paid ? '取消并退款' : '确认取消',
-    cancelText: '再想想',
-    success: async (res) => {
-      if (!res.confirm) return
-      try {
-        await orderApi.cancel(order.id, '用户取消')
-        toast(paid ? '订单已取消，款项将原路退回' : '订单已取消')
-        await load()
-      } catch (error) {
-        toast(error.message)
-      }
-    }
+    confirmText: paid ? '确认退款' : '确认取消',
+    cancelText: '再想想'
   })
+  if (!ok) return
+  try {
+    await orderApi.cancel(order.id, '用户取消')
+    toast(paid ? '订单已取消，款项将原路退回' : '订单已取消')
+    await load()
+  } catch (error) {
+    toast(error.message)
+  }
 }
 
 function openDetail(order) {

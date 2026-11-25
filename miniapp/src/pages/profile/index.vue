@@ -3,6 +3,7 @@ import { computed, reactive, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { userApi } from '../../api'
 import { useAuthStore } from '../../stores/auth'
+import { confirmAction } from '../../utils/dialog'
 import { requireSession } from '../../utils/session'
 import {
   ROLE_LABELS,
@@ -143,18 +144,16 @@ function goAddresses() {
   uni.navigateTo({ url: '/pages/addresses/index' })
 }
 
-function logout() {
-  uni.showModal({
+async function logout() {
+  const ok = await confirmAction({
     title: '退出登录',
     content: '确定要退出当前账号吗？',
     confirmText: '退出',
-    cancelText: '取消',
-    success: async (res) => {
-      if (!res.confirm) return
-      await auth.logout()
-      uni.reLaunch({ url: '/pages/login/index' })
-    }
+    cancelText: '取消'
   })
+  if (!ok) return
+  await auth.logout()
+  uni.reLaunch({ url: '/pages/login/index' })
 }
 
 onShow(async () => {

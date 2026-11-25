@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { catalogApi } from '../../api'
 import { useCartStore } from '../../stores/cart'
+import { confirmAction } from '../../utils/dialog'
 import { requireSession } from '../../utils/session'
 
 const cart = useCartStore()
@@ -49,7 +50,7 @@ async function loadMenu(shopId) {
   }
 }
 
-function addToCart(dish) {
+async function addToCart(dish) {
   if (!shop.value?.orderable) {
     toast('店铺当前休息中，暂时无法下单')
     return
@@ -62,19 +63,17 @@ function addToCart(dish) {
   const ok = cart.add(shop.value, dish)
   if (!ok) {
     // 跨店：询问是否清空
-    uni.showModal({
+    const confirmed = await confirmAction({
       title: '切换店铺',
       content: `购物车里已有「${cart.shopName}」的餐品，一次只能在一个店铺下单。是否清空并添加当前餐品？`,
-      confirmText: '清空并添加',
-      cancelText: '取消',
-      success: (res) => {
-        if (res.confirm) {
-          cart.clear()
-          cart.add(shop.value, dish)
-          toast(`已加入购物车：${dish.name}`)
-        }
-      }
+      confirmText: '清空加购',
+      cancelText: '取消'
     })
+    if (confirmed) {
+      cart.clear()
+      cart.add(shop.value, dish)
+      toast(`已加入购物车：${dish.name}`)
+    }
     return
   }
   toast(`已加入购物车：${dish.name}`)
