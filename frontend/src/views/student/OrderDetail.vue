@@ -145,6 +145,10 @@ onBeforeUnmount(() => {
             <span class="muted">取餐码</span>
             <strong class="pickup-code">{{ order.pickupCode }}</strong>
           </div>
+          <!-- 已付款、尚未接单：取餐码还没生成，说明一下免得顾客找号 -->
+          <div v-else-if="order.status === 'PAID'" class="pickup">
+            <span class="muted">商家接单后生成取餐码</span>
+          </div>
         </section>
 
         <section class="card">

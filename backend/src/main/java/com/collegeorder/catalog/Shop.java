@@ -52,6 +52,19 @@ public class Shop {
     @Column(name = "auto_schedule", nullable = false)
     private boolean autoSchedule = true;
 
+    /** 支付成功后是否自动接单，省掉商家手动点一次。 */
+    @Column(name = "auto_accept", nullable = false)
+    private boolean autoAccept = false;
+
+    /**
+     * 支付成功后多久仍未接单就自动取消并退款（分钟）。0 表示不自动取消。
+     *
+     * <p>做成店铺级配置而不是全局统一：出餐快的档口 10 分钟就够，备餐慢的店
+     * 统一值只会造成误取消。
+     */
+    @Column(name = "accept_timeout_minutes", nullable = false)
+    private int acceptTimeoutMinutes = 15;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ShopStatus status = ShopStatus.CLOSED;

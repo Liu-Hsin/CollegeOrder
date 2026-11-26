@@ -2,6 +2,8 @@ package com.collegeorder.order;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -282,6 +284,144 @@ class OrderServiceTest {
         // 明细按订单正确归位
         assertEquals(1, result.items().get(0).items().size());
         assertEquals(3, result.items().get(1).items().get(0).quantity());
+    }
+
+    // ==================== 自动接单 / 取餐码 / 未接单超时 ====================
+
+    @Test
+    @DisplayName("下单不再分配取餐码：号码要等商家接单才生成")
+    void createDoesNotAssignPickupCode() {
+        when(shopRepository.findById(1L)).thenReturn(Optional.of(orderableShop()));
+        when(restaurantRepository.findById(1L)).thenReturn(Optional.empty());
+        when(dishRepository.findAllById(anyIterable())).thenReturn(List.of(dish(10L, "10.00")));
+        when(dishRepository.deductStock(10L, 1)).thenReturn(1);
+        when(orderRepository.existsByOrderNo(anyString())).thenReturn(false);
+        when(orderRepository.existsByShopIdAndPickupCodeAndStatusIn(anyLong(), anyString(), anyCollection()))
+                .thenReturn(false);
+        when(orderItemRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CreateOrderRequest request = new CreateOrderRequest(1L,
+                List.of(new CreateOrderRequest.Item(10L, 1)),
+                "PICKUP", null, null, null);
+
+        OrderView view = orderService.create(7L, AccountRole.STUDENT, request);
+
+        assertNull(view.pickupCode());
+        // 也不应该占用号码
+        verify(orderRepository, never())
+                .existsByShopIdAndPickupCodeAndStatusIn(anyLong(), anyString(), anyCollection());
+    }
+
+    @Test
+    @DisplayName("开启自动接单：付款后直接进入 ACCEPTED 并拿到取餐码")
+    void payAutoAcceptsWhenShopEnabled() {
+        Shop shop = orderableShop();
+        shop.setAutoAccept(true);
+        Order order = order(1L, OrderStatus.PENDING_PAYMENT);
+        order.setPickupCode(null);
+
+        when(orderRepository.findByIdAndAccountId(1L, 7L)).thenReturn(Optional.of(order));
+        when(shopRepository.findById(1L)).thenReturn(Optional.of(shop));
+        when(orderRepository.existsByShopIdAndPickupCodeAndStatusIn(anyLong(), anyString(), anyCollection()))
+                .thenReturn(false);
+        when(orderItemRepository.findByOrderIdOrderByIdAsc(1L)).thenReturn(List.of());
+
+        OrderView view = orderService.pay(7L, 1L);
+
+        assertEquals(OrderStatus.ACCEPTED, order.getStatus());
+        assertEquals("ACCEPTED", view.status());
+        assertNotNull(view.pickupCode());
+        assertNotNull(order.getAcceptedAt());
+    }
+
+    @Test
+    @DisplayName("未开自动接单：付款后停在 PAID，且不向前端下发取餐码")
+    void payStopsAtPaidWithoutAutoAccept() {
+        Shop shop = orderableShop();
+        shop.setAutoAccept(false);
+        Order order = order(1L, OrderStatus.PENDING_PAYMENT);
+        // 历史订单可能自带码，但未接单时不该暴露
+        order.setPickupCode("8888");
+
+        when(orderRepository.findByIdAndAccountId(1L, 7L)).thenReturn(Optional.of(order));
+        when(shopRepository.findById(1L)).thenReturn(Optional.of(shop));
+        when(orderItemRepository.findByOrderIdOrderByIdAsc(1L)).thenReturn(List.of());
+
+        OrderView view = orderService.pay(7L, 1L);
+
+        assertEquals(OrderStatus.PAID, order.getStatus());
+        assertNull(view.pickupCode());
+    }
+
+    @Test
+    @DisplayName("商家手动接单时才分配取餐码")
+    void acceptAssignsPickupCode() {
+        Shop shop = orderableShop();
+        Order order = order(1L, OrderStatus.PAID);
+        order.setPickupCode(null);
+
+        when(shopAccessService.requireShopOf(9L)).thenReturn(shop);
+        when(orderRepository.findByIdAndShopId(1L, 1L)).thenReturn(Optional.of(order));
+        when(orderRepository.existsByShopIdAndPickupCodeAndStatusIn(anyLong(), anyString(), anyCollection()))
+                .thenReturn(false);
+        when(orderItemRepository.findByOrderIdOrderByIdAsc(1L)).thenReturn(List.of());
+
+        OrderView view = orderService.accept(9L, 1L);
+
+        assertEquals(OrderStatus.ACCEPTED, order.getStatus());
+        assertNotNull(view.pickupCode());
+        assertEquals(4, view.pickupCode().length());
+    }
+
+    @Test
+    @DisplayName("超时未接单：自动退款并回补库存")
+    void cancelUnacceptedRefundsAndRestoresStock() {
+        Order order = order(1L, OrderStatus.PAID);
+        order.setPaidAt(LocalDateTime.now().minusMinutes(20));
+
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+        when(orderRepository.cancelIfStatus(eq(1L), eq("PAID"), eq("REFUNDED"), anyString(), any()))
+                .thenReturn(1);
+        when(orderItemRepository.findByOrderIdOrderByIdAsc(1L))
+                .thenReturn(List.of(orderItem(1L, 10L, 2)));
+
+        assertTrue(orderService.cancelUnacceptedOrder(1L, 15));
+
+        verify(dishRepository).restoreStock(10L, 2);
+    }
+
+    @Test
+    @DisplayName("未到超时时间：不动订单")
+    void cancelUnacceptedIgnoresFreshOrder() {
+        Order order = order(1L, OrderStatus.PAID);
+        order.setPaidAt(LocalDateTime.now().minusMinutes(3));
+
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+
+        assertFalse(orderService.cancelUnacceptedOrder(1L, 15));
+        verify(orderRepository, never()).cancelIfStatus(anyLong(), anyString(), anyString(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("店铺配了 0（不自动取消）：即使早就超时也不动")
+    void cancelUnacceptedSkippedWhenDisabled() {
+        assertFalse(orderService.cancelUnacceptedOrder(1L, 0));
+        verify(orderRepository, never()).findById(anyLong());
+    }
+
+    @Test
+    @DisplayName("商家恰好在这一刻接单：条件更新影响 0 行，不回补库存")
+    void cancelUnacceptedDoesNotRestoreStockWhenAcceptedConcurrently() {
+        Order order = order(1L, OrderStatus.PAID);
+        order.setPaidAt(LocalDateTime.now().minusMinutes(30));
+
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+        // 状态已被商家改成 ACCEPTED，条件更新命中 0 行
+        when(orderRepository.cancelIfStatus(eq(1L), eq("PAID"), eq("REFUNDED"), anyString(), any()))
+                .thenReturn(0);
+
+        assertFalse(orderService.cancelUnacceptedOrder(1L, 15));
+        verify(dishRepository, never()).restoreStock(anyLong(), anyInt());
     }
 
     // ==================== 测试夹具 ====================

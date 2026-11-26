@@ -38,6 +38,15 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     /** 超时未支付的订单（供定时任务粗筛，精确截止时间在服务层事务内再判一次）。 */
     List<Order> findByStatusAndCreatedAtBefore(OrderStatus status, LocalDateTime before);
 
+    /**
+     * 已支付但可能超时未接单的订单（粗筛）。
+     *
+     * <p>调用方传的 before 使用「所有店铺里最短的超时时长」保守取值，
+     * 再在服务层按各店自己的配置精确判断——不同店铺的超时时长不同，
+     * 无法在一条 SQL 里表达。
+     */
+    List<Order> findByStatusAndPaidAtBefore(OrderStatus status, LocalDateTime before);
+
     /** 经营看板：某店铺在时间区间内、指定状态的订单。 */
     List<Order> findByShopIdAndCreatedAtBetweenAndStatusIn(
             Long shopId,
