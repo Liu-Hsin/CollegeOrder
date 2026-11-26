@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { orderApi, userApi } from '../../api'
 import { useAuthStore } from '../../stores/auth'
 import { useCartStore } from '../../stores/cart'
@@ -19,6 +19,12 @@ const expectedPickupAt = ref(null)
 
 /** 与后端 app.order-policy.teacher-discount-rate 保持一致 */
 const TEACHER_DISCOUNT_RATE = 0.95
+
+/** 地址页新建地址后回传的 id，结算页读取一次即清除 */
+const FOCUS_ADDRESS_KEY = 'co_checkout_focus_address'
+
+/** onShow 首次触发紧跟 onLoad，跳过一次以免与首屏加载重复请求 */
+let skipFirstShow = true
 
 const isTeacher = computed(() => auth.role === 'TEACHER')
 const estimatedDiscount = computed(() => {
@@ -65,12 +71,34 @@ function toast(title, icon = 'none') {
   uni.showToast({ title, icon, duration: 2500 })
 }
 
-async function loadAddresses() {
+/**
+ * 拉取地址列表并决定选中项。
+ *
+ * <p>选中优先级：地址页回传的新建地址 → 保留用户当前已选（返回刷新场景）→ 默认地址 → 第一条。
+ * 保留已选很重要：用户在结算页手动选过地址后再去地址页，回来不能把选择重置掉。
+ *
+ * @param {boolean} keepSelection 为 true 时，若当前已选地址仍在列表中就不改动它
+ */
+async function loadAddresses({ keepSelection = false } = {}) {
   loadingAddresses.value = true
   try {
-    addresses.value = await userApi.addresses()
-    const preferred = addresses.value.find((a) => a.defaultAddress) || addresses.value[0]
-    if (preferred) addressId.value = preferred.id
+    const list = await userApi.addresses()
+    addresses.value = list
+
+    // 新建地址后回传的 id：命中即选中，并立刻清除标记，避免影响后续下单
+    const focusId = Number(uni.getStorageSync(FOCUS_ADDRESS_KEY))
+    if (focusId) {
+      uni.removeStorageSync(FOCUS_ADDRESS_KEY)
+      if (list.some((a) => a.id === focusId)) {
+        addressId.value = focusId
+        return
+      }
+    }
+
+    if (keepSelection && list.some((a) => a.id === addressId.value)) return
+
+    const preferred = list.find((a) => a.defaultAddress) || list[0]
+    addressId.value = preferred ? preferred.id : null
   } catch (error) {
     toast(error.message)
   } finally {
@@ -83,7 +111,8 @@ function selectAddress(id) {
 }
 
 function goAddresses() {
-  uni.navigateTo({ url: '/pages/addresses/index' })
+  // 带上来源标记：地址页只在「从结算页来」时回传新建地址 id，不影响从「我的」进入的场景
+  uni.navigateTo({ url: '/pages/addresses/index?from=checkout' })
 }
 
 async function submit() {
@@ -127,6 +156,20 @@ onLoad(async () => {
   }
   await loadAddresses()
 })
+
+/**
+ * 从地址页返回时重新拉一次地址。
+ *
+ * <p>地址页是 navigateTo 打开的独立页面，结算页不会被卸载也不会重新 onLoad，
+ * 所以「结算时才发现没有地址 → 去新建 → 返回」这条路上，不在这里刷新就永远看不到新地址。
+ */
+onShow(async () => {
+  if (skipFirstShow) {
+    skipFirstShow = false
+    return
+  }
+  await loadAddresses({ keepSelection: true })
+})
 </script>
 
 <template>
@@ -162,21 +205,28 @@ onLoad(async () => {
           <text class="muted">还没有收货地址，</text>
           <text class="link" @click="goAddresses">去添加</text>
         </view>
-        <view
-          v-for="addr in addresses"
-          v-else
-          :key="addr.id"
-          class="address-item"
-          :class="{ active: addressId === addr.id }"
-          @click="selectAddress(addr.id)"
-        >
-          <view class="address-line">
-            <text class="address-name">{{ addr.contactName }}</text>
-            <text class="muted">{{ addr.contactPhone }}</text>
-            <text v-if="addr.defaultAddress" class="addr-default">默认</text>
+        <template v-else>
+          <view
+            v-for="addr in addresses"
+            :key="addr.id"
+            class="address-item"
+            :class="{ active: addressId === addr.id }"
+            @click="selectAddress(addr.id)"
+          >
+            <view class="radio" :class="{ checked: addressId === addr.id }">
+              <view v-if="addressId === addr.id" class="radio-dot"></view>
+            </view>
+            <view class="address-body">
+              <view class="address-line">
+                <text class="address-name">{{ addr.contactName }}</text>
+                <text class="muted">{{ addr.contactPhone }}</text>
+                <text v-if="addr.defaultAddress" class="addr-default">默认</text>
+              </view>
+              <text class="muted">{{ addr.fullAddress }}</text>
+            </view>
           </view>
-          <text class="muted">{{ addr.fullAddress }}</text>
-        </view>
+          <text class="link addr-manage" @click="goAddresses">管理收货地址</text>
+        </template>
       </view>
     </view>
 
@@ -318,7 +368,21 @@ onLoad(async () => {
   font-size: 26rpx;
 }
 
+/* 结算页此前用了 class="link" 但没定义样式，「去添加」看起来和普通文字一样 */
+.link {
+  color: #2f6fed;
+}
+
+.addr-manage {
+  display: block;
+  margin-top: 16rpx;
+  font-size: 26rpx;
+  text-align: center;
+}
+
 .address-item {
+  display: flex;
+  align-items: flex-start;
   border: 1rpx solid #e5e6eb;
   border-radius: 12rpx;
   padding: 20rpx;
@@ -328,6 +392,37 @@ onLoad(async () => {
 .address-item.active {
   border-color: #2f6fed;
   background: #f5f8ff;
+}
+
+.address-body {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 单选圆点：小程序没有原生 radio 的样式自由度，用 view 画 */
+.radio {
+  width: 36rpx;
+  height: 36rpx;
+  box-sizing: border-box;
+  border: 2rpx solid #c9cdd4;
+  border-radius: 50%;
+  margin-right: 16rpx;
+  margin-top: 4rpx;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.radio.checked {
+  border-color: #2f6fed;
+}
+
+.radio-dot {
+  width: 20rpx;
+  height: 20rpx;
+  border-radius: 50%;
+  background: #2f6fed;
 }
 
 .address-line {
