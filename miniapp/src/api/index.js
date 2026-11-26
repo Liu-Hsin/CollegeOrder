@@ -23,8 +23,20 @@ export const authApi = {
    * 后端未配置 AppID/AppSecret 时会明确报错，调用方据此降级到账号密码登录。
    */
   wxLogin: (code) => http.post('/api/auth/token/wx-login', { code }, { skipAuth: true }),
+  /**
+   * 用刷新令牌换一枚新的访问令牌。
+   *
+   * <p>refreshToken 缺省时从本地存储取。这是必须的：调用方（auth store 的
+   * bootstrap / refreshIdentity）都不传参，漏传会让请求体变成空对象，后端
+   * 参数校验 400，而调用方会把 400 当成会话失效清掉令牌 —— H5 端表现就是
+   * 刷新一次页面就要重新登录。
+   */
   refresh: (refreshToken) =>
-    http.post('/api/auth/token/refresh', { refreshToken }, { skipAuth: true }),
+    http.post(
+      '/api/auth/token/refresh',
+      { refreshToken: refreshToken || getRefreshToken() },
+      { skipAuth: true }
+    ),
   logout: () => {
     const refreshToken = getRefreshToken()
     if (!refreshToken) return Promise.resolve(null)
