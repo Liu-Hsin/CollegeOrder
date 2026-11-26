@@ -1,6 +1,6 @@
 <script setup>
 import { reactive, ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { userApi } from '../../api'
 import { confirmAction } from '../../utils/dialog'
 import { requireSession } from '../../utils/session'
@@ -10,6 +10,9 @@ const loading = ref(false)
 const editingId = ref(null)
 const saving = ref(false)
 const showForm = ref(false)
+
+/** 是否从结算页进入：只有这种来源才回传新建地址 id，避免影响「我的 → 地址管理」 */
+const fromCheckout = ref(false)
 
 const form = reactive({
   contactName: '',
@@ -80,7 +83,12 @@ async function save() {
     if (editingId.value) {
       await userApi.updateAddress(editingId.value, { ...form })
     } else {
-      await userApi.createAddress({ ...form })
+      const created = await userApi.createAddress({ ...form })
+      // 从结算页进来时回传新地址 id：用户返回后结算页会直接选中它。
+      // 不自动跳回结算页——用户可能想一次加几条地址。
+      if (fromCheckout.value && created?.id) {
+        uni.setStorageSync('co_checkout_focus_address', created.id)
+      }
     }
     toast('地址已保存', 'success')
     showForm.value = false
@@ -118,6 +126,10 @@ async function setDefault(address) {
     toast(error.message)
   }
 }
+
+onLoad((options) => {
+  fromCheckout.value = options?.from === 'checkout'
+})
 
 onShow(async () => {
   if (!(await requireSession())) return
