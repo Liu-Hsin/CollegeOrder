@@ -49,12 +49,10 @@ public class OrderService {
     private static final DateTimeFormatter ORDER_NO_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
     /**
-     * 仍占用取餐码的订单状态：这些状态下的订单还没被顾客取走，
-     * 同店之间不能出现重复的取餐码，否则档口无法靠码识别。
+     * 仍占用取餐码的订单状态。取餐码在接单时才分配，所以只有接单之后的订单会占号；
+     * 顾客取走后（COMPLETED）号码即可复用，否则一家店每天几千单会把 9000 个号用光。
      */
     private static final List<OrderStatus> CODES_IN_USE = List.of(
-            OrderStatus.PENDING_PAYMENT,
-            OrderStatus.PAID,
             OrderStatus.ACCEPTED,
             OrderStatus.READY);
 
@@ -161,7 +159,8 @@ public class OrderService {
         order.setExpectedPickupAt(expectedPickupAt);
         order.setStatus(OrderStatus.PENDING_PAYMENT);
         order.setRemark(request.remark());
-        order.setPickupCode(nextPickupCode(shop.getId()));
+        // 取餐码不在这里生成：只有商家接单（或自动接单）时才分配，
+        // 避免下单未支付就占用号码，也避免顾客在尚未确认接单时以为可以取餐。
         order.setCreatedAt(LocalDateTime.now());
         orderRepository.save(order);
 
@@ -183,6 +182,15 @@ public class OrderService {
             throw BizException.business("订单当前状态不可支付");
         }
         order.transitionTo(OrderStatus.PAID);
+
+        // 店铺开了自动接单：付款成功的同一事务里直接进 ACCEPTED 并分配取餐码，
+        // 顾客付完款立刻就能看到号，不用等商家点一下。
+        Shop shop = shopRepository.findById(order.getShopId()).orElse(null);
+        if (shop != null && shop.isAutoAccept()) {
+            order.transitionTo(OrderStatus.ACCEPTED);
+            order.setPickupCode(nextPickupCode(shop.getId()));
+            log.info("自动接单 orderNo={} pickupCode={}", order.getOrderNo(), order.getPickupCode());
+        }
         orderRepository.save(order);
         log.info("订单支付成功（模拟）orderNo={}", order.getOrderNo());
         return toView(order);
@@ -254,6 +262,42 @@ public class OrderService {
         return true;
     }
 
+    /**
+     * 已支付但商家超时未接单：自动取消并退款、回补库存。
+     *
+     * <p>超时时长由店铺自己配置（{@code shop.accept_timeout_minutes}），由调用方传入，
+     * 避免这里再查一次库造成 N+1。传 0 表示该店关闭了自动取消，直接返回 false。
+     *
+     * <p>状态跃迁走条件更新：如果商家刚好在这一刻点了接单，{@code cancelIfStatus} 影响 0 行，
+     * 这里立刻放弃并<b>不回补库存</b>——否则会出现「已接单却退了库存」的错账。
+     */
+    @Transactional
+    public boolean cancelUnacceptedOrder(Long orderId, int timeoutMinutes) {
+        if (timeoutMinutes <= 0) {
+            return false;
+        }
+        Order order = orderRepository.findById(orderId).orElse(null);
+        if (order == null || order.getStatus() != OrderStatus.PAID || order.getPaidAt() == null) {
+            return false;
+        }
+        if (LocalDateTime.now().isBefore(order.getPaidAt().plusMinutes(timeoutMinutes))) {
+            return false;
+        }
+        int affected = orderRepository.cancelIfStatus(
+                orderId,
+                OrderStatus.PAID.name(),
+                OrderStatus.REFUNDED.name(),
+                "商家超时未接单，系统自动退款",
+                LocalDateTime.now());
+        if (affected == 0) {
+            return false;
+        }
+        restoreStock(orderId);
+        log.info("订单超时未接单已自动退款 orderNo={} shopId={} 超时时长={}分钟",
+                order.getOrderNo(), order.getShopId(), timeoutMinutes);
+        return true;
+    }
+
     @Transactional(readOnly = true)
     public PageResult<OrderView> listMyOrders(Long accountId, int page, int size) {
         // 排序键必须与索引尾部对齐。idx_order_account 是 (account_id, created_at)，
@@ -293,7 +337,10 @@ public class OrderService {
         Order order = requireShopOrder(merchantId, orderId);
         requireStatus(order, OrderStatus.PAID, "只有待接单的订单可以接单");
         order.transitionTo(OrderStatus.ACCEPTED);
+        // 取餐码在接单这一刻才分配：此前顾客手里没有号，也就不会跑到档口空等。
+        order.setPickupCode(nextPickupCode(order.getShopId()));
         orderRepository.save(order);
+        log.info("商家接单 orderNo={} pickupCode={}", order.getOrderNo(), order.getPickupCode());
         return toView(order);
     }
 
@@ -418,6 +465,9 @@ public class OrderService {
         LocalDateTime payDeadline = order.getStatus() == OrderStatus.PENDING_PAYMENT && order.getCreatedAt() != null
                 ? order.getCreatedAt().plus(appProperties.getOrderPolicy().getPayTimeout())
                 : null;
+        // 取餐码只在接单之后才有意义。历史上老订单在下单时就分配了码，
+        // 这里按状态统一收口，避免「还没接单就把取餐码亮给顾客」。
+        String pickupCode = exposesPickupCode(order.getStatus()) ? order.getPickupCode() : null;
         return new OrderView(
                 order.getId(),
                 order.getOrderNo(),
@@ -432,10 +482,17 @@ public class OrderService {
                 order.getStatus().name(),
                 order.getStatus().getLabel(),
                 order.getRemark(),
-                order.getPickupCode(),
+                pickupCode,
                 order.getCreatedAt(),
                 payDeadline,
                 itemViews);
+    }
+
+    /** 接单之后（含已取餐）才把取餐码返回给前端。 */
+    private boolean exposesPickupCode(OrderStatus status) {
+        return status == OrderStatus.ACCEPTED
+                || status == OrderStatus.READY
+                || status == OrderStatus.COMPLETED;
     }
 
     private OrderType parseOrderType(String value) {

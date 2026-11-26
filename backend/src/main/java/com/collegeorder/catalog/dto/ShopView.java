@@ -12,6 +12,10 @@ public record ShopView(
         String phone,
         String businessHours,
         boolean autoSchedule,
+        /** 支付后是否自动接单 */
+        boolean autoAccept,
+        /** 支付后未接单自动退款时长（分钟），0 表示不自动取消 */
+        int acceptTimeoutMinutes,
         String status,
         String auditStatus,
         String auditRemark,
@@ -42,6 +46,8 @@ public record ShopView(
                 shop.getPhone(),
                 shop.getBusinessHours(),
                 shop.isAutoSchedule(),
+                shop.isAutoAccept(),
+                shop.getAcceptTimeoutMinutes(),
                 shop.getStatus().name(),
                 shop.getAuditStatus().name(),
                 shop.getAuditRemark(),

@@ -65,6 +65,15 @@ public class MerchantShopService {
         if (request.autoSchedule() != null) {
             shop.setAutoSchedule(request.autoSchedule());
         }
+        if (!request.isValidAcceptTimeout()) {
+            throw BizException.badRequest("自动取消时长至少 5 分钟，或填 0 表示不自动取消");
+        }
+        if (request.autoAccept() != null) {
+            shop.setAutoAccept(request.autoAccept());
+        }
+        if (request.acceptTimeoutMinutes() != null) {
+            shop.setAcceptTimeoutMinutes(request.acceptTimeoutMinutes());
+        }
         shopRepository.save(shop);
         return toView(shop);
     }

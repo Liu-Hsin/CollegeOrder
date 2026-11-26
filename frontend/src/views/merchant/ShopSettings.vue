@@ -17,7 +17,9 @@ const form = reactive({
   logo: '',
   phone: '',
   businessHours: '',
-  autoSchedule: true
+  autoSchedule: true,
+  autoAccept: false,
+  acceptTimeoutMinutes: 15
 })
 
 const rules = {
@@ -50,7 +52,9 @@ async function load() {
         logo: myShop.logo || '',
         phone: myShop.phone || '',
         businessHours: myShop.businessHours || '',
-        autoSchedule: myShop.autoSchedule !== false
+        autoSchedule: myShop.autoSchedule !== false,
+        autoAccept: myShop.autoAccept === true,
+        acceptTimeoutMinutes: myShop.acceptTimeoutMinutes ?? 15
       })
     } else if (restaurantList.length > 0) {
       form.restaurantId = restaurantList[0].id
@@ -69,6 +73,11 @@ async function save() {
     ElMessage.warning('开启自动开关店前请先填写营业时间')
     return
   }
+  // 后端同样会校验，这里先拦一次省一个来回
+  if (form.acceptTimeoutMinutes !== 0 && form.acceptTimeoutMinutes < 5) {
+    ElMessage.warning('接单超时至少 5 分钟，或填 0 表示不自动取消')
+    return
+  }
   saving.value = true
   try {
     if (shop.value) {
@@ -78,7 +87,9 @@ async function save() {
         logo: form.logo || null,
         phone: form.phone || null,
         businessHours: form.businessHours || null,
-        autoSchedule: form.autoSchedule
+        autoSchedule: form.autoSchedule,
+        autoAccept: form.autoAccept,
+        acceptTimeoutMinutes: form.acceptTimeoutMinutes
       })
       ElMessage.success('店铺资料已更新')
     } else {
@@ -182,6 +193,31 @@ onMounted(load)
           </div>
         </el-form-item>
 
+        <el-form-item label="自动接单">
+          <el-switch v-model="form.autoAccept" active-text="付款后自动接单" inactive-text="手动接单" />
+          <div class="field-hint">
+            开启后顾客付款成功的瞬间即自动接单并生成取餐码，不需要到订单页点一次。
+            外卖/堂食混合、出餐节奏不稳的店铺建议保持手动。
+          </div>
+        </el-form-item>
+
+        <el-form-item label="接单超时">
+          <el-input-number
+            v-model="form.acceptTimeoutMinutes"
+            :min="0"
+            :max="180"
+            :step="5"
+            controls-position="right"
+            style="width: 160px"
+          />
+          <span class="unit">分钟</span>
+          <div class="field-hint">
+            付款后超过该时长仍未接单，系统自动取消订单并原路退款、回补库存。
+            填 <strong>0</strong> 表示不自动取消（备餐特别慢的店可以关掉）。
+            最短 5 分钟，因为低于这个时长商家连看一眼的机会都没有。
+          </div>
+        </el-form-item>
+
         <el-form-item label="店铺 Logo">
           <ImageUploader v-model="form.logo" :name="form.name" :size="88" />
         </el-form-item>
@@ -215,6 +251,12 @@ onMounted(load)
   color: var(--color-muted);
   line-height: 1.6;
   margin-top: 4px;
+}
+
+.unit {
+  margin-left: 8px;
+  font-size: 13px;
+  color: var(--color-muted);
 }
 
 /* ===== 移动端 ===== */
