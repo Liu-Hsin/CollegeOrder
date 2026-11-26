@@ -93,6 +93,11 @@ PICKUP_MIN_MINUTES=5
 PICKUP_MAX_MINUTES=120
 SEED_ENABLED=false
 LOG_LEVEL=INFO
+# 微信小程序静默登录：留空则不启用（小程序端降级到账号密码登录）。
+# 部署后到微信公众平台「开发管理 → 开发设置」取同一对 AppID/AppSecret 填进来，
+# 否则小程序端每次 wx-login 都会被拒，表现为「总是要求登录」。
+WX_APP_ID=
+WX_APP_SECRET=
 EOF
     chmod 600 "$ENV_FILE"
     echo "已写入 $ENV_FILE（JWT_SECRET 自动生成）"

@@ -100,6 +100,30 @@ sudo chmod 600 /etc/collegeorder/collegeorder.env
 openssl rand -base64 48
 ```
 
+### 微信小程序静默登录（可选）
+
+`WX_APP_ID` / `WX_APP_SECRET` 必须在部署后手工填，脚本只留空占位：
+
+```bash
+sudo nano /etc/collegeorder/collegeorder.env
+# WX_APP_ID=wx********
+# WX_APP_SECRET=********
+sudo systemctl restart collegeorder
+```
+
+两项必须来自**同一个 AppID**（微信公众平台 → 开发管理 → 开发设置）。填完验证：
+
+```bash
+sudo journalctl -u collegeorder | grep 微信
+# 期望：微信静默登录已启用 appId=wx****
+curl -s -X POST http://127.0.0.1:8080/api/auth/token/wx-login \
+  -H 'Content-Type: application/json' -d '{"code":"probe"}'
+# 期望：微信登录凭证已失效（说明凭证已生效，只是假 code 被微信拒）
+```
+
+留空的影响：小程序端 `wx-login` 返回 50000「服务端未配置微信登录」，
+`utils/session.js` 降级到账号密码登录，用户会看到「要求登录」而不是静默进入。
+
 ## 6. 启动后端
 
 ```bash
@@ -230,3 +254,7 @@ mysqldump -h127.0.0.1 -ucollegeorder -p collegeorder | gzip > /var/backups/colle
 | 启动报 `Access denied for user` | 库名大小写不一致（Linux 区分大小写） |
 | 启动报 Flyway `Migration checksum mismatch` | 改过已发布的迁移脚本，本地开发库删表重来，生产严禁改动历史迁移 |
 | 前端页面空白、`/api` 404 | `dist` 没放到 `/var/www/collegeorder`，或 `sites-enabled/default` 抢了 80 |
+| 小程序进页面就要求登录 | `WX_APP_ID` / `WX_APP_SECRET` 未注入（日志有「未启用」WARN），`wx-login` 返回 50000 |
+| `jscode2session` 报 40029 | code 与 AppID 不配对：体验版/正式版所用 AppID 与服务器 `WX_APP_ID` 不一致，或 code 超过 5 分钟 |
+| `jscode2session` 报 40163 | 同一个 code 被提交了两次（并发登录未做单飞） |
+| `jscode2session` 报 40125 | AppSecret 与 AppID 不配对 |
