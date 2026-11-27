@@ -20,6 +20,7 @@ frontend/.env
 frontend/.env.local
 
 ### IntelliJ IDEA ###
+.idea/
 .idea/modules.xml
 .idea/jarRepositories.xml
 .idea/compiler.xml
