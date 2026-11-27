@@ -45,6 +45,11 @@ export const authApi = {
   me: () => http.get('/api/auth/me')
 }
 
+/** 后端下发的展示参数（教师折扣率 / 库存阈值 / 预约窗口 / 支付超时等） */
+export const configApi = {
+  appConfig: () => http.get('/api/public/app-config')
+}
+
 export const userApi = {
   profile: () => http.get('/api/user/profile'),
   updateProfile: (payload) => http.put('/api/user/profile', payload),

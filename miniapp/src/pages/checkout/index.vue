@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
-import { orderApi, userApi } from '../../api'
+import { configApi, orderApi, userApi } from '../../api'
 import { useAuthStore } from '../../stores/auth'
 import { useCartStore } from '../../stores/cart'
 import { requireSession } from '../../utils/session'
@@ -17,8 +17,12 @@ const submitting = ref(false)
 const loadingAddresses = ref(false)
 const expectedPickupAt = ref(null)
 
-/** 与后端 app.order-policy.teacher-discount-rate 保持一致 */
-const TEACHER_DISCOUNT_RATE = 0.95
+/**
+ * 教师折扣率以 /api/public/app-config 下发的值为准（后端 app.order-policy.teacher-discount-rate）。
+ * 0.95 只是接口失败时的兜底，避免首屏先按学生价显示再跳变；最终金额仍由服务端计算。
+ */
+const FALLBACK_DISCOUNT_RATE = 0.95
+const discountRate = ref(FALLBACK_DISCOUNT_RATE)
 
 /** 地址页新建地址后回传的 id，结算页读取一次即清除 */
 const FOCUS_ADDRESS_KEY = 'co_checkout_focus_address'
@@ -29,7 +33,7 @@ let skipFirstShow = true
 const isTeacher = computed(() => auth.role === 'TEACHER')
 const estimatedDiscount = computed(() => {
   if (!isTeacher.value) return 0
-  return Math.round(cart.total * (1 - TEACHER_DISCOUNT_RATE) * 100) / 100
+  return Math.round(cart.total * (1 - discountRate.value) * 100) / 100
 })
 const estimatedPayable = computed(() =>
   Math.max(cart.total - estimatedDiscount.value, 0)
@@ -69,6 +73,19 @@ function formatTime(date) {
 
 function toast(title, icon = 'none') {
   uni.showToast({ title, icon, duration: 2500 })
+}
+
+/** 折扣率来自后端配置；取不到就沿用兜底值，不阻塞下单 */
+async function loadAppConfig() {
+  try {
+    const config = await configApi.appConfig()
+    const rate = Number(config?.teacherDiscountRate)
+    if (rate > 0 && rate <= 1) {
+      discountRate.value = rate
+    }
+  } catch {
+    // 配置接口失败不影响提交订单，服务端仍会按真实配置计算
+  }
 }
 
 /**
@@ -148,6 +165,8 @@ async function submit() {
 }
 
 onLoad(async () => {
+  // 配置接口匿名可读且失败不阻断流程，不 await，避免拖慢会话检查
+  loadAppConfig()
   if (!(await requireSession())) return
   if (cart.isEmpty) {
     toast('购物车是空的，先去选餐吧')

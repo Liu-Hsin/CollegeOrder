@@ -11,7 +11,7 @@
 - [项目结构](#项目结构)
 - [核心业务规则](#核心业务规则)
 - [API 概览](#api-概览)
-- [测试](#测试)
+- [测试与持续集成](#测试与持续集成)
 - [部署](#部署)
 - [安全设计](#安全设计)
 - [已知限制与路线图](#已知限制与路线图)
@@ -46,7 +46,8 @@
 ### 小程序端
 
 - uni-app 学生端，9 个页面覆盖登录注册、点餐、结算、订单、地址与个人中心。
-- 已产出 H5 与 `mp-weixin` 两种构建物；真机发布需要备案域名、HTTPS 与小程序 appid。
+- 支持微信静默登录：`wx.login` 取 code → 服务端换取 openid → 自动建号或找回账号，用户无需输入账号密码；未配置微信凭证时降级到账号密码登录。
+- 已产出 H5 与 `mp-weixin` 两种构建物，`mp-weixin` 已填 appid；真机发布仍需备案域名与 HTTPS。
 
 ## 技术栈
 
@@ -55,9 +56,9 @@
 | 前端 | Vue 3.5 · Vite 8 · Element Plus 2.14（按需引入）· Pinia 3 · Vue Router 4 |
 | 小程序 | uni-app 3 · Vue 3 |
 | 后端 | Spring Boot 4.1.3 · Java 21（LTS）· Maven 3.9+ |
-| 数据 | MySQL 8 · Spring Data JPA · Flyway（V1–V7，10 张业务表） |
+| 数据 | MySQL 8 · Spring Data JPA · Flyway（V1–V9，10 张业务表） |
 | 安全 | Spring Security 7 · JWT 访问令牌（30 分钟）+ httpOnly Cookie 刷新令牌（7 天，一次性轮换） |
-| 运维 | systemd · Nginx · 本地磁盘上传目录 · Actuator 健康检查 |
+| 运维 | systemd · Nginx · GitHub Actions · 本地磁盘上传目录 · Actuator 健康检查 |
 
 Web 端通过 Nginx 同源反代访问 `/api`，刷新令牌走 httpOnly Cookie；小程序使用 `/api/auth/token/**` 独立通道，刷新令牌以请求体传递，不依赖 Cookie。
 
@@ -67,7 +68,7 @@ Web 端通过 Nginx 同源反代访问 `/api`，刷新令牌走 httpOnly Cookie�
 
 - JDK 21 及以上（构建），运行可用 JRE 21；Maven 3.9+
 - MySQL 8（数据库排序规则 `utf8mb4_0900_ai_ci`，不支持 MariaDB）
-- Node.js 与 npm
+- Node.js 22 与 npm（Vite 8 要求 Node ≥ 20.19，CI 固定为 22）
 
 ### 1. 创建数据库
 
@@ -93,11 +94,13 @@ run-local.cmd              # Windows；Linux/macOS 用 ./run-local.sh
 
 ```bash
 cd backend
-mvn clean package          # 会先执行 20 个单元测试
+mvn clean package          # 会先执行 28 个单元测试
 java -jar target/college-order-backend-1.0.0.jar
 ```
 
 服务默认监听 `http://localhost:8080`，健康检查地址为 `GET /actuator/health`。
+
+如需启用小程序静默登录，在 `backend/.env` 中填写 `WX_APP_ID` 与 `WX_APP_SECRET`；留空时 `/api/auth/token/wx-login` 会明确报错，小程序端自动降级到账号密码登录。
 
 ### 3. 启动前端
 
@@ -141,22 +144,26 @@ npm run dev                # http://localhost:5173
 | `PICKUP_MIN_MINUTES` / `PICKUP_MAX_MINUTES` | `5` / `120` | 教师预约取餐窗口 |
 | `STOCK_LOW_THRESHOLD` | `5` | 库存预警阈值 |
 | `UPLOAD_DIR` | `./uploads` | 图片落盘目录，生产建议绝对路径 |
+| `WX_APP_ID` / `WX_APP_SECRET` | 空 | 小程序静默登录凭证，必须来自同一 AppID；留空则禁用并降级 |
 | `LOG_LEVEL` | `INFO` | 应用日志级别 |
 
-`.env` 文件请保持纯 ASCII：Windows CMD 按 GBK 读取，中文注释会导致变量解析错位。
+`.env` 文件请保持纯 ASCII：Windows CMD 按 GBK 读取，中文注释会导致变量解析错位。微信凭证只在服务端使用，不下发前端；更换 AppID 会让存量用户的 openid 失效，等同于新用户。
+
+教师折扣率由 `/api/public/app-config` 下发，Web 与小程序结算页都用该值做预估；接口失败时两端各自回退到 0.95，最终金额始终由服务端计算。
 
 ## 项目结构
 
 ```text
 CollegeOrder/
+├── .github/workflows/ci.yml       后端测试 + 前端/小程序构建流水线
 ├── backend/                       Spring Boot 服务
 │   ├── pom.xml                    编译目标 Java 21
 │   ├── .env.example               环境变量模板
 │   ├── run-local.cmd / .sh        本地启动脚本
 │   ├── src/main/java/.../         account / auth / catalog / order / file /
 │   │                              settings / common / config / security / seed
-│   ├── src/main/resources/        application.yml 与 db/migration（V1–V7）
-│   ├── src/test/                  4 个测试类，共 20 个用例
+│   ├── src/main/resources/        application.yml 与 db/migration（V1–V9）
+│   ├── src/test/                  4 个测试类，共 28 个用例
 │   └── tools/                     一次性数据脚本，非构建依赖
 ├── frontend/                      Vue 3 单页应用
 │   └── src/                       api / stores / router / layouts /
@@ -232,7 +239,7 @@ CollegeOrder/
 | POST | `/api/auth/register` | 学生 / 教师自助注册 |
 | POST | `/api/auth/login` | 登录，返回访问令牌并下发刷新 Cookie |
 | POST | `/api/auth/refresh` | 刷新令牌（一次性轮换） |
-| POST | `/api/auth/token/*` | 小程序认证通道（register / login / refresh / logout） |
+| POST | `/api/auth/token/*` | 小程序认证通道（register / login / refresh / logout / wx-login 静默登录） |
 | GET | `/api/public/restaurants` | 餐厅列表 |
 | GET | `/api/public/shops/{id}/menu` | 店铺菜单 |
 | GET | `/api/public/app-config` | 前端展示参数（折扣率、库存阈值、预约窗口、支付超时） |
@@ -251,14 +258,16 @@ CollegeOrder/
 | POST | `/api/admin/accounts/{id}/teacher-review` | 审核教师认证 |
 | GET / PUT | `/api/admin/settings` | 读取 / 更新运行时安全开关 |
 
-## 测试
+## 测试与持续集成
 
 ```bash
 cd backend
 mvn test
 ```
 
-后端现有 4 个测试类、20 个单元测试，覆盖库存与并发、订单折扣、批量查询、令牌刷新、异常处理与修改密码语义，全部通过。前端目前没有自动化测试，可通过 `npm run build` 验证生产构建。
+后端现有 4 个测试类、28 个单元测试，覆盖库存与并发、订单折扣、批量查询、令牌刷新、异常处理、修改密码语义以及自动接单 / 超时退款。前端没有自动化测试，用 `npm run build` 验证生产构建；小程序通过构建产物验证。微信静默登录目前没有专门的单元测试。
+
+`.github/workflows/ci.yml` 定义了三段流水线：后端 `mvn test` 与前端 `npm run build` 为阻塞项；小程序 `npm run build:mp-weixin` 因 uni-app alpha 依赖偶发不可用设为非阻塞。推送到 `master` 或向其发起 PR 时触发，同一分支连续推送会取消上一次未完成的运行。
 
 ## 部署
 
@@ -275,17 +284,19 @@ mvn test
 - 后端只监听 `127.0.0.1:8080`，对外只暴露 Nginx 的 80 端口。
 - 启用 HTTPS 后设置 `JWT_COOKIE_SECURE=true`，并把 `CORS_ALLOWED_ORIGINS` 改为真实域名。
 - `SEED_ENABLED` 保持 `false`；数据库口令与 `JWT_SECRET` 通过环境变量注入。
+- 若启用小程序静默登录，在环境变量中注入同一对的 `WX_APP_ID` / `WX_APP_SECRET`；留空时小程序端降级到账号密码登录。
 - `UPLOAD_DIR` 使用持久化路径，并与 Nginx 的 `alias` 保持一致。
 - 前端是 history 路由，Nginx 需要 `try_files $uri $uri/ /index.html;`。
 - 升级包含新 Flyway 迁移时先备份数据库；已应用的迁移脚本不能修改。
 
-当前服务器方案为 IP + HTTP 直连：Web 三端可正常使用；小程序开发者工具勾选「不校验合法域名」可调试，真机、体验版与正式版不可用。上线小程序需要备案域名、HTTPS、合法域名配置和真实 appid。详细步骤见 `deploy/README.md`，换包与回滚见 `deploy/RELEASE.md`。
+当前服务器方案为 IP + HTTP 直连：Web 三端可正常使用；小程序开发者工具勾选「不校验合法域名」可调试，真机、体验版与正式版不可用。上线小程序需要备案域名、HTTPS、合法域名配置；`mp-weixin` 已填 appid，还需在服务端配置对应的微信凭证才能静默登录。详细步骤见 `deploy/README.md`，换包与回滚见 `deploy/RELEASE.md`。
 
 ## 安全设计
 
 - 访问令牌只保存在前端内存，不写入 `localStorage` / `sessionStorage`。
 - 刷新令牌通过 httpOnly Cookie 下发，每次刷新即轮换，数据库只存 SHA-256 摘要。
 - 修改密码会吊销该账号的全部刷新令牌，前端同步清空本地会话。
+- 小程序静默登录的 AppSecret 只存服务端环境变量，code 一次性使用且不落日志；openid 不写入用户名、不返回前端，日志只记掩码。未配置凭证时明确报错并降级，不伪造会话。
 - 写接口在边界处做 Jakarta Validation 校验，服务层再做业务规则校验；价格与库存以服务端为准。
 - 登录连续失败 5 次锁定 10 分钟；管理员可运行时关闭登录限流或自助注册。
 - 图片上传按文件头魔数识别真实类型，拒绝可执行后缀；全局异常处理器统一收口，不向客户端暴露堆栈。
@@ -297,13 +308,14 @@ mvn test
 - 支付是模拟的，`/pay` 接口只做状态跃迁；小票是消费结账单，不是税务发票。
 - 登录失败计数与运行时开关缓存为单实例内存实现，多节点部署需要 Redis。
 - 管理端以桌面使用为主，移动端保留横向滚动表格，未做卡片化改造。
-- 小程序结算页的教师折扣率仍是内置 0.95，Web 端已改为接口下发，修改服务端折扣时需核对两端。
+- 微信静默登录依赖服务端 `WX_APP_ID` / `WX_APP_SECRET`；留空时小程序降级到账号密码登录。openid 与 AppID 绑定，更换 AppID 后老用户会被识别为新用户。
 - 小程序真机发布受备案域名与 HTTPS 约束，当前仅支持开发者工具调试。
 
 后续方向：
 
 - 对接真实支付与第三方电子发票服务。
 - 完成小程序正式发布所需的域名、证书与合法域名配置。
+- 为微信静默登录补充自动化测试。
 - 多节点部署时把登录限流与开关缓存迁到 Redis。
 - 图片改存对象存储（OSS / COS / S3），增加压缩与缩略图。
 - 新订单语音 / 微信提醒，餐品多规格与套餐，优惠券、满减与配送费规则。
