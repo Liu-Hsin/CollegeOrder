@@ -73,11 +73,9 @@ async function submit() {
     ElMessage.warning('自助注册已关闭，请联系管理员开通账号')
     return
   }
-  // 教师分支的三个认证字段只在选教师时校验
-  const teacherRules = isTeacher.value
-    ? { realName: rules.realName, staffNo: rules.staffNo, department: rules.department }
-    : {}
-  const valid = await formRef.value?.validate(teacherRules).catch(() => false)
+  // Element Plus 的 validate() 只接收回调，不接收规则对象。
+  // 教师认证字段由 v-if 控制：非教师时这些表单项根本没注册，全量校验不会误伤。
+  const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) return
 
   loading.value = true
