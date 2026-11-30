@@ -86,6 +86,12 @@ const routes = [
         component: () => import('../views/merchant/ShopSettings.vue'),
         meta: { roles: ['MERCHANT'], title: '店铺设置' }
       },
+      {
+        path: 'merchant/profile',
+        name: 'merchant-profile',
+        component: () => import('../views/merchant/Profile.vue'),
+        meta: { roles: ['MERCHANT'], title: '账号安全' }
+      },
 
       {
         path: 'admin/restaurants',

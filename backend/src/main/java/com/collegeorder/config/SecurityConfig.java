@@ -59,6 +59,10 @@ public class SecurityConfig {
                         .requestMatchers("/api/upload/**").hasAnyRole("ADMIN", "MERCHANT")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/merchant/**").hasRole("MERCHANT")
+                        // 商家也需要修改自己的登录密码：只放行这一个精确接口，
+                        // 其余 /api/user/** 仍保持学生/教师专用。
+                        .requestMatchers(HttpMethod.PUT, "/api/user/password")
+                                .hasAnyRole("STUDENT", "TEACHER", "MERCHANT")
                         .requestMatchers("/api/user/**").hasAnyRole("STUDENT", "TEACHER")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
