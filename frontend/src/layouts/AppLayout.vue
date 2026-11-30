@@ -32,7 +32,8 @@ const menus = computed(() => {
       { index: '/merchant', label: '店铺概览', short: '概览', icon: Odometer },
       { index: '/merchant/orders', label: '订单管理', short: '订单', icon: Tickets },
       { index: '/merchant/dishes', label: '餐品管理', short: '餐品', icon: Dish },
-      { index: '/merchant/settings', label: '店铺设置', short: '设置', icon: Setting }
+      { index: '/merchant/settings', label: '店铺设置', short: '设置', icon: Setting },
+      { index: '/merchant/profile', label: '账号安全', short: '账号', icon: User }
     ]
   }
   if (auth.role === 'ADMIN') {
